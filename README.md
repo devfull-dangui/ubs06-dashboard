@@ -4,6 +4,10 @@ Painel web para o **acompanhamento de pacientes com Hipertensão, Diabetes e Sa�
 
 > 🔒 **Uso restrito à UBS 06.** Proibida a distribuição e a comercialização.
 
+![Tela de login do dashboard](docs/preview.png)
+
+> A imagem mostra só a tela de login; nenhum dado de paciente é exibido.
+
 ## 🚦 Legenda de status
 
 | Status | Significado |
