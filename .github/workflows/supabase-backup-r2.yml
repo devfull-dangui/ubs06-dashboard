@@ -1,0 +1,112 @@
+# Backup semanal do schema "app" do Supabase para o Cloudflare R2.
+#
+# Secrets necessários (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL       → string de conexão do "Session pooler" (porta 5432)
+#   R2_ACCESS_KEY_ID      → Access Key ID do token R2
+#   R2_SECRET_ACCESS_KEY  → Secret Access Key do token R2
+#   R2_ACCOUNT_ID         → Account ID da Cloudflare
+#
+# O dump contém dados de pacientes (LGPD): ele vai SOMENTE para o bucket
+# privado no R2. Nada de dados é salvo no repositório (que é público);
+# só uma linha de histórico com data e nome do arquivo.
+
+name: Backup semanal — Supabase → Cloudflare R2
+
+on:
+  schedule:
+    - cron: "7 3 * * 1" # toda segunda, 03:07 UTC (23:07 de domingo em Manaus)
+  workflow_dispatch:
+
+permissions:
+  contents: write # necessário só para registrar o histórico
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+env:
+  BUCKET: ubs06-backups
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Conferir se os secrets existem
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          faltando=0
+          for s in SUPABASE_DB_URL R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID; do
+            if [ -z "${!s}" ]; then echo "::error::Secret $s não configurado."; faltando=1; fi
+          done
+          exit $faltando
+
+      - name: Instalar pg_dump 17 (compatível com o Postgres do Supabase)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Definir nome do arquivo
+        id: nome
+        run: echo "arquivo=backup_app_$(date -u +'%Y-%m-%d').sql.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Fazer dump do schema "app" e comprimir
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          ARQUIVO: ${{ steps.nome.outputs.arquivo }}
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" \
+            --schema=app --no-owner --no-privileges \
+            | gzip -9 > "$ARQUIVO"
+          gzip -t "$ARQUIVO"
+          TAMANHO=$(stat -c%s "$ARQUIVO")
+          echo "Tamanho do backup: $TAMANHO bytes"
+          if [ "$TAMANHO" -lt 500 ]; then
+            echo "::error::Backup muito pequeno — provavelmente vazio. Abortando."
+            exit 1
+          fi
+
+      - name: Enviar para o Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          ARQUIVO: ${{ steps.nome.outputs.arquivo }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "$ARQUIVO" "s3://$BUCKET/$ARQUIVO" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            --only-show-errors
+          echo "Enviado: s3://$BUCKET/$ARQUIVO ✅"
+
+      - name: Registrar histórico (sem dados de pacientes)
+        env:
+          ARQUIVO: ${{ steps.nome.outputs.arquivo }}
+        run: |
+          mkdir -p backups
+          echo "$(date -u +'%Y-%m-%d %H:%M UTC') - backup enviado ao R2: $ARQUIVO" >> backups/historico.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backups/historico.txt
+          git commit -m "backup: registro semanal $(date -u +'%Y-%m-%d')" || echo "Nada para commitar"
+          git push
+          # Esse commit semanal também evita que o GitHub desative os
+          # workflows agendados por inatividade (após 60 dias sem commits).
+
+      - name: Apagar o dump local
+        if: always()
+        run: rm -f backup_app_*.sql.gz resposta.txt
