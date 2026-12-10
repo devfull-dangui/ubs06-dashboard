@@ -1,0 +1,22 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+serviceAccount*.json
+secrets.*
+credentials.*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# dados reais de pacientes nunca devem ser versionados (LGPD)
+*.xlsx
+*.csv

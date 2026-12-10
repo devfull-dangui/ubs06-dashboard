@@ -1,46 +1,76 @@
-# 📋 Planilhas para gestão e acompanhamento de pacientes com Hipertensão, Diabetes e Saúde Mental — UBS 06
+# 🏥 UBS 06 — Dashboard de Acompanhamento
 
-<Registro organizado por ACS.>
+Painel web para o **acompanhamento de pacientes com Hipertensão, Diabetes e Saúde Mental** da UBS 06, feito por uma Agente Comunitária de Saúde (ACS). Substitui a planilha de Excel por um sistema com login, cadastro, status de receitas e exportação.
 
----
+> 🔒 **Uso restrito à UBS 06.** Proibida a distribuição e a comercialização.
 
-### `DASHBOARD_Hipertensos_Diabeticos_SM.xlsx`
-
-**Aba: Instruções**
-Guia de uso da planilha com legenda de status e orientações de preenchimento.
-
-**Aba: Cadastro**
-Registro centralizado de todos os pacientes. Campos preenchidos manualmente pelo usuário:
-
-**Aba: _Calc** *(interna)*
-Aba auxiliar com fórmulas de suporte ao Dashboard. Não deve ser editada manualmente.
-
----
-
-## 🚦 Legenda de Status
+## 🚦 Legenda de status
 
 | Status | Significado |
 |---|---|
-| 🔴 VENCIDA | Receita vencida — paciente precisa renovar com urgência |
-| 🟡 VENCE EM BREVE | Vence nos próximos 30 dias — agendar visita |
+| 🔴 VENCIDA | Receita vencida: paciente precisa renovar com urgência |
+| 🟡 VENCE EM BREVE | Vence nos próximos 30 dias: agendar visita |
 | 🟢 A VENCER | Receita dentro do prazo |
 
----
+## ✨ Funcionalidades
 
-## ✅ Como Usar
+- Login, cadastro e recuperação de acesso (Supabase Auth)
+- Cadastro, edição e exclusão de pacientes
+- Cálculo automático de idade, próxima troca de receita e status
+- Verificação de cadastro duplicado
+- Exportação para Excel (`.xlsx`)
 
-1. Abra o arquivo `DASHBOARD_Hipertensos_Diabeticos_SM.xlsx`
-2. Acesse a aba **Cadastro** e preencha os dados do paciente a partir da linha 6
-3. Na coluna **Condição**, use a lista suspensa para selecionar o tipo
-4. Informe as datas de receita no formato `DD/MM/AAAA`
-5. As colunas **Próx. Troca** e **Status** serão atualizadas automaticamente
-6. Acesse a aba **Dashboard** para visualizar o resumo geral
+## 🛠️ Tecnologias
 
-> ⚠️ **Atenção:** Não altere as colunas com fórmulas (Idade, Próx. Troca, Status). Esta planilha é para uso interno da UBS. **Proibida a distribuição e comercialização.**
+HTML5 · CSS3 · JavaScript (ES6+) · [Supabase](https://supabase.com) (Auth + PostgreSQL) · [SheetJS](https://sheetjs.com) (exportação)
 
----
+## 🔐 Segurança e LGPD (Lei nº 13.709/2018)
 
-## 👩‍💼 Autoria
+Dados de saúde são **dados pessoais sensíveis** (art. 5º, II). Por isso:
 
-Feito por **Deborah Aline Dangui**
-Uso restrito à UBS 06 — proibida a distribuição e comercialização.
+- **Este repositório não contém dados de pacientes.** Arquivos `.xlsx` e `.csv` estão no `.gitignore`.
+- A chave `anon` do Supabase no `app.js` é **pública por design**. A proteção dos dados vem das regras do banco (RLS), não do sigilo da chave.
+- **Nunca** coloque a chave `service_role` no front-end.
+- Scripts de CDN com **versão fixa e SRI** (`integrity`), e CSP restringindo origens.
+- A página usa `noindex` para não aparecer em buscadores.
+- Para demonstrações, use **apenas dados fictícios**.
+
+### ✅ Checklist do banco (Supabase → SQL Editor)
+
+```sql
+-- 1. RLS ativo em todas as tabelas? (rowsecurity deve ser true)
+select schemaname, tablename, rowsecurity from pg_tables where schemaname = 'app';
+
+-- 2. Quais políticas existem?
+select * from pg_policies where schemaname = 'app';
+
+-- 3. O que o papel anônimo (sem login) consegue fazer? (o ideal é nada)
+select grantee, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'app' and grantee = 'anon';
+```
+
+Cada ACS deve enxergar **apenas os pacientes que cadastrou** (política com `auth.uid() = user_id`).
+
+## ▶️ Como rodar
+
+Site estático, sem build:
+
+```bash
+git clone https://github.com/devfull-dangui/ubs06-dashboard.git
+cd ubs06-dashboard
+npx serve .
+```
+
+## 📁 Estrutura
+
+```
+├── index.html   # telas e estrutura
+├── style.css    # estilos
+├── app.js       # lógica e acesso ao Supabase
+└── README.md
+```
+
+## 👩‍💻 Autoria
+
+Feito por **Deborah Aline Dangui** · [Portfólio](https://devfull-dangui.com)
