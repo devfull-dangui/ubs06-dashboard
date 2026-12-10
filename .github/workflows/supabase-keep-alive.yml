@@ -1,0 +1,52 @@
+# Mantém o projeto Supabase (plano gratuito) ativo.
+# O Supabase pausa projetos gratuitos após 7 dias sem atividade.
+# Este workflow faz uma consulta leve ao banco 2x por semana.
+#
+# Não precisa de secrets: usa a URL e a chave anon que já são públicas
+# no app.js (a chave anon é feita para ficar no front-end; o RLS protege os dados).
+
+name: Keep-alive — Supabase
+
+on:
+  schedule:
+    - cron: "17 11 * * 1,4" # segunda e quinta, 11:17 UTC (07:17 em Manaus)
+  workflow_dispatch: # permite rodar manualmente na aba Actions
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Consultar o banco (keep-alive)
+        run: |
+          set -euo pipefail
+          URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' app.js | head -1)
+          KEY=$(grep -oE 'eyJ[A-Za-z0-9._-]+' app.js | head -1)
+
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::Não encontrei SUPA_URL/SUPA_KEY no app.js."
+            exit 1
+          fi
+
+          # Consulta mínima no schema "app". Com RLS, a chave anon recebe
+          # lista vazia, mas a consulta passa pelo Postgres e conta como atividade.
+          STATUS=$(curl -sS -o resposta.txt -w "%{http_code}" --max-time 30 \
+            "$URL/rest/v1/pacientes?select=id&limit=1" \
+            -H "apikey: $KEY" \
+            -H "Authorization: Bearer $KEY" \
+            -H "Accept-Profile: app")
+
+          echo "HTTP $STATUS"
+          case "$STATUS" in
+            2??) echo "Supabase ativo ✅" ;;
+            4??) echo "::warning::Banco respondeu com HTTP $STATUS (requisição chegou ao banco, mas verifique permissões)."
+                 head -c 300 resposta.txt ;;
+            *)   echo "::error::Supabase não respondeu (HTTP $STATUS). O projeto pode estar pausado — reative no painel."
+                 exit 1 ;;
+          esac
