@@ -16,7 +16,7 @@ Painel web para o **acompanhamento de pacientes com Hipertensão, Diabetes e Sa�
 | 🟡 VENCE EM BREVE | Vence nos próximos 30 dias: agendar visita |
 | 🟢 A VENCER | Receita dentro do prazo |
 
-🌐 **Site:** [[devfull-dangui.github.io/ubs06-dashboard](https://devfull-dangui.com/acesso-restrito.html)
+🌐 **Site:** [devfull-dangui.github.io/ubs06-dashboard](https://devfull-dangui.com/acesso-restrito.html)
 
 ## ✨ Funcionalidades
 
