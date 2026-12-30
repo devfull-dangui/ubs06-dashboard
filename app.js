@@ -137,7 +137,7 @@ async function usarCaptcha() {
   const modo = formAtual;
   const limite = Date.now() + 10000;
 
-  if (!captchaToken) mostrarMsg("login-msg", "Verificando a segurança…", "");
+  if (!captchaToken) mostrarMsg("login-msg", "Verificando a segurança… Se aparecer \"Confirme que é humano\", marque a caixa.", "");
   while (!captchaToken && formAtual === modo && Date.now() < limite) {
     await new Promise(r => setTimeout(r, 100));
   }
@@ -148,7 +148,7 @@ async function usarCaptcha() {
   captchaToken = null;
   mostrarMsg("login-msg", "", "");
   if (!token) {
-    mostrarMsg("login-msg", "A verificação de segurança não terminou. Recarregue a página e tente de novo.", "error");
+    mostrarMsg("login-msg", "Marque a caixa \"Confirme que é humano\" e clique de novo. Se ela não aparecer, recarregue a página.", "error");
   }
   return token;
 }
