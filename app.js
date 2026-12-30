@@ -166,6 +166,9 @@ const MSG_CAPTCHA = "A verificação de segurança falhou. Aguarde alguns segund
 
 // ── AUTH ──────────────────────────────────────
 
+// Mantenha igual ao mínimo configurado no Supabase (Authentication).
+const SENHA_MINIMA = 10;
+
 async function init() {
   // Checagem direta na URL — não depende do timing do evento PASSWORD_RECOVERY.
   // O link do e-mail volta com "type=recovery" no hash (ou na query, em alguns casos).
@@ -218,8 +221,8 @@ async function criarConta() {
     mostrarMsg("login-msg", "Preencha todos os campos obrigatórios.", "error");
     return;
   }
-  if (senha.length < 6) {
-    mostrarMsg("login-msg", "A senha precisa ter pelo menos 6 caracteres.", "error");
+  if (senha.length < SENHA_MINIMA) {
+    mostrarMsg("login-msg", "A senha precisa ter pelo menos " + SENHA_MINIMA + " caracteres.", "error");
     return;
   }
 
@@ -279,7 +282,7 @@ async function salvarNovaSenha() {
   const senha = document.getElementById("nova-senha").value;
   const confirmar = document.getElementById("nova-senha-confirmar").value;
 
-  if (senha.length < 6) { mostrarMsg("login-msg", "A senha precisa ter pelo menos 6 caracteres.", "error"); return; }
+  if (senha.length < SENHA_MINIMA) { mostrarMsg("login-msg", "A senha precisa ter pelo menos " + SENHA_MINIMA + " caracteres.", "error"); return; }
   if (senha !== confirmar) { mostrarMsg("login-msg", "As senhas não coincidem.", "error"); return; }
 
   const { error } = await sb.auth.updateUser({ password: senha });
