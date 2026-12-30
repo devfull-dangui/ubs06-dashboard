@@ -1,4 +1,4 @@
-# Backup semanal do Supabase para o Cloudflare R2. São dois arquivos:
+# Backup diário do Supabase para o Cloudflare R2. São dois arquivos:
 #   backup_app_*.sql.gz      → schema "app" (pacientes, perfis, regras)
 #   backup_completo_*.dump   → "app" + contas de login, gatilhos e permissões
 # O completo é o que permite recuperar tudo: veja supabase/GUIA-DE-EMERGENCIA.md.
@@ -14,11 +14,11 @@
 # privado no R2. Nada de dados é salvo no repositório (que é público);
 # só uma linha de histórico com data e nome do arquivo.
 
-name: Backup semanal — Supabase → Cloudflare R2
+name: Backup diário — Supabase → Cloudflare R2
 
 on:
   schedule:
-    - cron: "7 3 * * 1" # toda segunda, 03:07 UTC (23:07 de domingo em Manaus)
+    - cron: "7 3 * * *" # todo dia, 03:07 UTC (23:07 em Manaus; o GitHub pode atrasar)
   workflow_dispatch:
 
 permissions:
@@ -97,10 +97,12 @@ jobs:
             --only-show-errors
           echo "Enviado: s3://$BUCKET/$ARQUIVO ✅"
 
+      # Só às segundas: um commit por dia encheria o histórico e republicaria o site.
       - name: Registrar histórico (sem dados de pacientes)
         env:
           ARQUIVO: ${{ steps.nome.outputs.arquivo }}
         run: |
+          if [ "$(date -u +%u)" != "1" ]; then echo "Registro só às segundas."; exit 0; fi
           mkdir -p backups
           echo "$(date -u +'%Y-%m-%d %H:%M UTC') - backup enviado ao R2: $ARQUIVO" >> backups/historico.txt
           git config user.name "github-actions[bot]"

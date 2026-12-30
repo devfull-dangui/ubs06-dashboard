@@ -66,7 +66,7 @@ jobs:
           DATA=$(echo "$NOME" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
           IDADE=$(( ($(date -u +%s) - $(date -u -d "$DATA" +%s)) / 86400 ))
           echo "Testando $NOME ($IDADE dia(s) atrás)"
-          if [ "$IDADE" -gt 9 ]; then echo "::error::O backup mais recente tem $IDADE dias. O semanal parou?"; exit 1; fi
+          if [ "$IDADE" -gt 3 ]; then echo "::error::O backup mais recente tem $IDADE dias. O diário parou?"; exit 1; fi
           aws s3 cp "s3://$BUCKET/$NOME" "$RUNNER_TEMP/backup.dump" --endpoint-url "$URL" --only-show-errors
 
       - name: Restaurar no banco temporário

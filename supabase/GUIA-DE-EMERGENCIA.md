@@ -9,7 +9,7 @@
 | Alguém apagou ou alterou pacientes por engano | **Não siga este guia ainda.** Peça ajuda: dá para recuperar só o que falta. |
 | Projeto apagado, corrompido ou inacessível | Siga os passos abaixo. |
 
-O que se perde: tudo que foi cadastrado depois do último backup (toda segunda-feira).
+O que se perde: tudo que foi cadastrado depois do último backup (feito todo dia, à noite).
 
 ## Restaurar num projeto novo
 
