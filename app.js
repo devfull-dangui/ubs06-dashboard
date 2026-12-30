@@ -87,6 +87,83 @@ function separarCondicao(valor) {
   return { cond, sm };
 }
 
+// ── CAPTCHA (Cloudflare Turnstile) ────────────
+// Quem confere o token é o Supabase. Esta chave é pública por design;
+// a chave secreta fica só no painel do Supabase.
+
+const TURNSTILE_SITE_KEY = "0x4AAAAAAHJyd0xLTfpZ3uHA";
+const FORMS_COM_CAPTCHA = ["login", "cadastro", "recuperar"];
+let captchaId = null;
+let captchaToken = null;
+let formAtual = "login";
+
+// Chamada pelo script do Turnstile quando ele termina de carregar.
+function iniciarCaptcha() {
+  montarCaptcha(formAtual);
+}
+
+function montarCaptcha(modo) {
+  formAtual = modo;
+  captchaToken = null;
+  if (!window.turnstile) return;
+
+  if (captchaId !== null) {
+    turnstile.remove(captchaId);
+    captchaId = null;
+  }
+  if (!FORMS_COM_CAPTCHA.includes(modo)) return;
+
+  // O tamanho normal pede 300px; em celular estreito usa o compacto.
+  const caixa = document.getElementById("captcha-" + modo);
+
+  captchaId = turnstile.render(caixa, {
+    sitekey: TURNSTILE_SITE_KEY,
+    language: "pt-br",
+    theme: "light",
+    size: caixa.clientWidth >= 300 ? "flexible" : "compact",
+    callback: token => { captchaToken = token; },
+    "expired-callback": () => { captchaToken = null; },
+    "error-callback": () => { captchaToken = null; },
+  });
+}
+
+// Cada token vale para um único envio. Se a pessoa clicar antes de a
+// verificação terminar, espera até 10 segundos em vez de recusar.
+let esperandoCaptcha = false;
+
+async function usarCaptcha() {
+  if (esperandoCaptcha) return null; // clique duplo
+  esperandoCaptcha = true;
+  const modo = formAtual;
+  const limite = Date.now() + 10000;
+
+  if (!captchaToken) mostrarMsg("login-msg", "Verificando a segurança…", "");
+  while (!captchaToken && formAtual === modo && Date.now() < limite) {
+    await new Promise(r => setTimeout(r, 100));
+  }
+  esperandoCaptcha = false;
+  if (formAtual !== modo) return null; // trocou de tela enquanto esperava
+
+  const token = captchaToken;
+  captchaToken = null;
+  mostrarMsg("login-msg", "", "");
+  if (!token) {
+    mostrarMsg("login-msg", "A verificação de segurança não terminou. Recarregue a página e tente de novo.", "error");
+  }
+  return token;
+}
+
+function renovarCaptcha() {
+  captchaToken = null;
+  if (window.turnstile && captchaId !== null) turnstile.reset(captchaId);
+}
+
+function erroDeCaptcha(error) {
+  return error?.code === "captcha_failed";
+}
+
+const MSG_CAPTCHA = "A verificação de segurança falhou. Aguarde alguns segundos e tente de novo.";
+
 // ── AUTH ──────────────────────────────────────
 
 async function init() {
@@ -118,7 +195,15 @@ async function fazerLogin() {
   const email = document.getElementById("login-email").value.trim();
   const senha = document.getElementById("login-senha").value;
   mostrarMsg("login-msg", "", "");
-  const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
+  const token = await usarCaptcha();
+  if (!token) return;
+
+  const { data, error } = await sb.auth.signInWithPassword({
+    email, password: senha,
+    options: { captchaToken: token },
+  });
+  renovarCaptcha();
+  if (erroDeCaptcha(error)) { mostrarMsg("login-msg", MSG_CAPTCHA, "error"); return; }
   if (error) { mostrarMsg("login-msg", "E-mail ou senha incorretos.", "error"); return; }
   entrarNoApp(data.user);
 }
@@ -138,10 +223,15 @@ async function criarConta() {
     return;
   }
 
+  const token = await usarCaptcha();
+  if (!token) return;
+
   const { data, error } = await sb.auth.signUp({
     email, password: senha,
-    options: { data: { nome, setor } },
+    options: { data: { nome, setor }, captchaToken: token },
   });
+  renovarCaptcha();
+  if (erroDeCaptcha(error)) { mostrarMsg("login-msg", MSG_CAPTCHA, "error"); return; }
 
   // Com a confirmação de e-mail ativada, o Supabase não devolve erro para
   // e-mail repetido: devolve um usuário sem identidades.
@@ -171,9 +261,15 @@ async function enviarRecuperacao() {
   if (!email) { mostrarMsg("login-msg", "Informe seu e-mail.", "error"); return; }
 
   mostrarMsg("login-msg", "", "");
+  const token = await usarCaptcha();
+  if (!token) return;
+
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: window.location.origin + window.location.pathname,
+    captchaToken: token,
   });
+  renovarCaptcha();
+  if (erroDeCaptcha(error)) { mostrarMsg("login-msg", MSG_CAPTCHA, "error"); return; }
 
   if (error) { mostrarMsg("login-msg", "Erro ao enviar: " + error.message, "error"); return; }
   mostrarMsg("login-msg", "Link enviado! Verifique seu e-mail (e a caixa de spam).", "success");
@@ -297,6 +393,7 @@ function alternarForm(modo) {
   document.getElementById("form-recuperar").style.display = modo === "recuperar" ? "" : "none";
   document.getElementById("form-nova-senha").style.display = modo === "nova-senha" ? "" : "none";
   mostrarMsg("login-msg", "", "");
+  montarCaptcha(modo);
 }
 
 // ── RENDER ────────────────────────────────────

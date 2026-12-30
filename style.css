@@ -712,3 +712,9 @@ footer {
   cursor: pointer;
   flex-shrink: 0;
 }
+
+/* CAPTCHA (Turnstile) nas telas de login, cadastro e recuperação */
+.captcha {
+  min-height: 65px;
+  margin-bottom: 1rem;
+}
