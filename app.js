@@ -138,34 +138,31 @@ async function criarConta() {
     return;
   }
 
-  // Impede que a mesma ACS crie uma segunda conta (com nome igual ou e-mail já usado).
-  const { data: checagem, error: erroCheck } = await sb
-    .schema("app")
-    .rpc("checar_cadastro_duplicado", { p_nome: nome, p_email: email })
-    .single();
-
-  if (erroCheck) { mostrarMsg("login-msg", "Erro ao validar cadastro: " + erroCheck.message, "error"); return; }
-
-  if (checagem?.nome_duplicado) {
-    mostrarMsg("login-msg", "Já existe uma conta com esse nome. Esqueceu a senha? Use 'Esqueceu a senha?' no login.", "error");
-    return;
-  }
-  if (checagem?.email_duplicado) {
-    mostrarMsg("login-msg", "Esse e-mail já está cadastrado. Use 'Esqueceu a senha?' no login.", "error");
-    return;
-  }
-
   const { data, error } = await sb.auth.signUp({
     email, password: senha,
     options: { data: { nome, setor } },
   });
 
+  // Com a confirmação de e-mail ativada, o Supabase não devolve erro para
+  // e-mail repetido: devolve um usuário sem identidades.
+  const emailEmUso =
+    error?.code === "user_already_exists" ||
+    error?.code === "email_exists" ||
+    data?.user?.identities?.length === 0;
+
+  if (emailEmUso) {
+    mostrarMsg("login-msg", "Esse e-mail já está cadastrado. Use 'Esqueceu a senha?' no login.", "error");
+    return;
+  }
   if (error) { mostrarMsg("login-msg", error.message, "error"); return; }
 
+  // Conta nova nunca entra direto: espera a aprovação da administradora.
   if (data.session) {
-    entrarNoApp(data.user);
+    await sb.auth.signOut();
+    alternarForm("login");
+    mostrarMsg("login-msg", "Conta criada! O acesso será liberado depois da aprovação.", "success");
   } else {
-    mostrarMsg("login-msg", "Conta criada! Verifique seu e-mail para confirmar.", "success");
+    mostrarMsg("login-msg", "Conta criada! Confirme pelo link enviado ao seu e-mail. Depois, aguarde a aprovação do acesso.", "success");
   }
 }
 
@@ -198,6 +195,20 @@ async function salvarNovaSenha() {
 }
 
 async function entrarNoApp(user) {
+  // Quem bloqueia de verdade é o banco (política "exige_aprovacao").
+  // Aqui é só para avisar e não abrir a tela vazia.
+  const { data: aprovado, error: erroAcesso } = await sb.schema("app").rpc("acesso_aprovado");
+
+  if (erroAcesso) {
+    mostrarMsg("login-msg", "Não foi possível verificar seu acesso. Tente novamente.", "error");
+    return;
+  }
+  if (aprovado !== true) {
+    await sb.auth.signOut();
+    mostrarMsg("login-msg", "Sua conta ainda aguarda aprovação.", "error");
+    return;
+  }
+
   document.getElementById("screen-login").style.display = "none";
   document.getElementById("screen-app").style.display = "block";
 
