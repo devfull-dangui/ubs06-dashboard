@@ -1,0 +1,87 @@
+# Prova que o backup completo pode mesmo ser restaurado.
+# Baixa o mais recente do R2, restaura num Postgres temporário que só existe
+# dentro desta execução, confere e descarta. O banco real nem é acessado.
+# O log é público: mostra só OK ou FALHA, nunca dados.
+
+name: Testar restauração do backup
+
+on:
+  schedule:
+    - cron: "41 5 2 * *" # todo dia 2, 05:41 UTC (01:41 em Manaus)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-testar-backup
+  cancel-in-progress: false
+
+env:
+  BUCKET: ubs06-backups
+
+jobs:
+  restaurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # descartável, só acessível nesta máquina
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DESTINO_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar as ferramentas do Postgres 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Baixar o backup mais recente do R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          URL="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          NOME=$(aws s3 ls "s3://$BUCKET/backup_completo_" --endpoint-url "$URL" | awk '{print $4}' | sort | tail -1)
+          if [ -z "$NOME" ]; then echo "::error::Nenhum backup completo no R2."; exit 1; fi
+          DATA=$(echo "$NOME" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          IDADE=$(( ($(date -u +%s) - $(date -u -d "$DATA" +%s)) / 86400 ))
+          echo "Testando $NOME ($IDADE dia(s) atrás)"
+          if [ "$IDADE" -gt 9 ]; then echo "::error::O backup mais recente tem $IDADE dias. O semanal parou?"; exit 1; fi
+          aws s3 cp "s3://$BUCKET/$NOME" "$RUNNER_TEMP/backup.dump" --endpoint-url "$URL" --only-show-errors
+
+      - name: Restaurar no banco temporário
+        run: |
+          bash supabase/simular-projeto-novo.sh "$RUNNER_TEMP/backup.dump"
+          bash supabase/restaurar.sh "$RUNNER_TEMP/backup.dump"
+
+      - name: Conferir o que foi restaurado
+        run: |
+          set -uo pipefail
+          psql "$DESTINO_URL" -X -q -f supabase/verificar-restauracao.sql >"$RUNNER_TEMP/r.txt" 2>&1; RC=$?
+          grep -oE '(OK|FALHA): .*' "$RUNNER_TEMP/r.txt" || true
+          if [ "$RC" -ne 0 ]; then echo "::error::A restauração não passou na conferência."; exit 1; fi
+          echo "Backup restaurado e conferido ✅"
+
+      - name: Apagar o backup baixado
+        if: always()
+        run: rm -f "$RUNNER_TEMP/backup.dump" "$RUNNER_TEMP/r.txt"

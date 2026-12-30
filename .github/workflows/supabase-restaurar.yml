@@ -1,0 +1,78 @@
+# EMERGÊNCIA: restaura o backup mais recente num projeto NOVO do Supabase.
+# Só roda à mão. Siga supabase/GUIA-DE-EMERGENCIA.md.
+# O script para sozinho se o destino já tiver dados, então não há como
+# escrever por cima do banco em uso.
+
+name: EMERGÊNCIA — Restaurar em projeto novo
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Digite RESTAURAR para confirmar'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  BUCKET: ubs06-backups
+
+jobs:
+  restaurar:
+    if: inputs.confirmar == 'RESTAURAR'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Conferir o destino
+        env:
+          DESTINO_URL: ${{ secrets.SUPABASE_DB_URL_NOVO }}
+        run: |
+          if [ -z "$DESTINO_URL" ]; then echo "::error::Crie o secret SUPABASE_DB_URL_NOVO (veja o guia)."; exit 1; fi
+
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar as ferramentas do Postgres 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Baixar o backup mais recente do R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          URL="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          NOME=$(aws s3 ls "s3://$BUCKET/backup_completo_" --endpoint-url "$URL" | awk '{print $4}' | sort | tail -1)
+          if [ -z "$NOME" ]; then echo "::error::Nenhum backup completo no R2."; exit 1; fi
+          DATA=$(echo "$NOME" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          echo "Vou restaurar o backup de $DATA"
+          aws s3 cp "s3://$BUCKET/$NOME" "$RUNNER_TEMP/backup.dump" --endpoint-url "$URL" --only-show-errors
+
+      - name: Restaurar no projeto novo
+        env:
+          DESTINO_URL: ${{ secrets.SUPABASE_DB_URL_NOVO }}
+        run: bash supabase/restaurar.sh "$RUNNER_TEMP/backup.dump"
+
+      - name: Conferir o que foi restaurado
+        env:
+          DESTINO_URL: ${{ secrets.SUPABASE_DB_URL_NOVO }}
+        run: |
+          set -uo pipefail
+          psql "$DESTINO_URL" -X -q -f supabase/verificar-restauracao.sql >"$RUNNER_TEMP/r.txt" 2>&1; RC=$?
+          grep -oE '(OK|FALHA): .*' "$RUNNER_TEMP/r.txt" || true
+          if [ "$RC" -ne 0 ]; then echo "::error::A restauração não passou na conferência."; exit 1; fi
+          echo "Backup restaurado e conferido ✅"
+
+      - name: Apagar o backup baixado
+        if: always()
+        run: rm -f "$RUNNER_TEMP/backup.dump" "$RUNNER_TEMP/r.txt"

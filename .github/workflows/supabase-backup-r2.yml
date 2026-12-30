@@ -1,4 +1,8 @@
-# Backup semanal do schema "app" do Supabase para o Cloudflare R2.
+# Backup semanal do Supabase para o Cloudflare R2. São dois arquivos:
+#   backup_app_*.sql.gz      → schema "app" (pacientes, perfis, regras)
+#   backup_completo_*.dump   → "app" + contas de login, gatilhos e permissões
+# O completo é o que permite recuperar tudo: veja supabase/GUIA-DE-EMERGENCIA.md.
+# As senhas vão só como hash (não dá para ler a original).
 #
 # Secrets necessários (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL       → string de conexão do "Session pooler" (porta 5432)
@@ -107,6 +111,26 @@ jobs:
           # Esse commit semanal também evita que o GitHub desative os
           # workflows agendados por inatividade (após 60 dias sem commits).
 
+      # Fica por último: se falhar, o backup do "app" já foi enviado.
+      - name: Backup completo (app + contas de login)
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          ARQUIVO="backup_completo_$(date -u +'%Y-%m-%d').dump"
+          bash supabase/backup-completo.sh "$ARQUIVO"
+          aws s3 cp "$ARQUIVO" "s3://$BUCKET/$ARQUIVO" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            --only-show-errors
+          echo "Enviado: s3://$BUCKET/$ARQUIVO ✅"
+
       - name: Apagar o dump local
         if: always()
-        run: rm -f backup_app_*.sql.gz resposta.txt
+        run: rm -f backup_app_*.sql.gz backup_completo_*.dump resposta.txt
