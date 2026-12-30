@@ -583,6 +583,35 @@ async function excluirPaciente(id) {
 
 // ── EVENTOS ───────────────────────────────────
 
+// Botões do index.html: cada data-acao aponta para uma função desta lista.
+// Sem onclick no HTML, a CSP pode bloquear qualquer script inline.
+const ACOES = {
+  fazerLogin,
+  criarConta,
+  enviarRecuperacao,
+  salvarNovaSenha,
+  abrirModal,
+  exportarExcel,
+  sair,
+  fecharModal,
+  salvarPaciente,
+};
+
+document.querySelectorAll("[data-acao]").forEach(el => {
+  // Chama sem argumentos: abrirModal(evento) abriria como "Editar Paciente".
+  el.addEventListener("click", () => ACOES[el.dataset.acao]());
+});
+
+document.querySelectorAll("[data-form]").forEach(el => {
+  el.addEventListener("click", () => alternarForm(el.dataset.form));
+});
+
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => setFiltro(btn));
+});
+
+document.getElementById("busca").addEventListener("input", renderTabela);
+
 document.getElementById("overlay").addEventListener("click", function (e) {
   if (e.target === this) fecharModal();
 });

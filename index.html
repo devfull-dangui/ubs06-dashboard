@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://akzadkpcuglvlwajqbzu.supabase.co wss://akzadkpcuglvlwajqbzu.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <title>UBS 06 — Acompanhamento</title>
     <link
@@ -36,13 +36,13 @@
             <label>Senha</label>
             <input type="password" id="login-senha" placeholder="••••••••" />
           </div>
-          <button class="btn" onclick="fazerLogin()">Entrar</button>
+          <button class="btn" data-acao="fazerLogin">Entrar</button>
           <div class="login-toggle">
-            <a onclick="alternarForm('recuperar')">Esqueceu a senha?</a>
+            <a data-form="recuperar">Esqueceu a senha?</a>
           </div>
           <div class="login-toggle">
             Ainda não tem conta?
-            <a onclick="alternarForm('cadastro')">Criar conta</a>
+            <a data-form="cadastro">Criar conta</a>
           </div>
         </div>
 
@@ -72,9 +72,9 @@
               placeholder="Mínimo 6 caracteres"
             />
           </div>
-          <button class="btn" onclick="criarConta()">Criar conta</button>
+          <button class="btn" data-acao="criarConta">Criar conta</button>
           <div class="login-toggle">
-            Já tem conta? <a onclick="alternarForm('login')">Entrar</a>
+            Já tem conta? <a data-form="login">Entrar</a>
           </div>
         </div>
 
@@ -92,11 +92,11 @@
               placeholder="seu@email.com"
             />
           </div>
-          <button class="btn" onclick="enviarRecuperacao()">
+          <button class="btn" data-acao="enviarRecuperacao">
             Enviar link de recuperação
           </button>
           <div class="login-toggle">
-            <a onclick="alternarForm('login')">Voltar ao login</a>
+            <a data-form="login">Voltar ao login</a>
           </div>
         </div>
 
@@ -121,7 +121,7 @@
               placeholder="Repita a senha"
             />
           </div>
-          <button class="btn" onclick="salvarNovaSenha()">
+          <button class="btn" data-acao="salvarNovaSenha">
             Salvar nova senha
           </button>
         </div>
@@ -136,13 +136,13 @@
         <h1>🏥 UBS 06 — Dashboard</h1>
         <div class="topbar-right">
           <span class="user-badge" id="user-nome"></span>
-          <button class="btn-sm btn-novo" onclick="abrirModal()">
+          <button class="btn-sm btn-novo" data-acao="abrirModal">
             + Novo Paciente
           </button>
-          <button class="btn-sm btn-exportar" onclick="exportarExcel()">
+          <button class="btn-sm btn-exportar" data-acao="exportarExcel">
             ⬇ Excel
           </button>
-          <button class="btn-sm btn-sair" onclick="sair()">Sair</button>
+          <button class="btn-sm btn-sair" data-acao="sair">Sair</button>
         </div>
       </div>
 
@@ -182,29 +182,25 @@
             class="search-box"
             id="busca"
             placeholder="🔍  Buscar por nome, SUS ou condição…"
-            oninput="renderTabela()"
           />
           <button
             class="filter-btn active"
             data-f="todos"
-            onclick="setFiltro(this)"
           >
             Todos
           </button>
-          <button class="filter-btn" data-f="VENCIDA" onclick="setFiltro(this)">
+          <button class="filter-btn" data-f="VENCIDA">
             Vencida
           </button>
           <button
             class="filter-btn"
             data-f="EM BREVE"
-            onclick="setFiltro(this)"
           >
             Em Breve
           </button>
           <button
             class="filter-btn"
             data-f="A VENCER"
-            onclick="setFiltro(this)"
           >
             A Vencer
           </button>
@@ -345,8 +341,8 @@
         <div id="modal-msg" class="msg"></div>
 
         <div class="modal-btns">
-          <button class="btn-cancel" onclick="fecharModal()">Cancelar</button>
-          <button class="btn-save" id="btn-salvar" onclick="salvarPaciente()">
+          <button class="btn-cancel" data-acao="fecharModal">Cancelar</button>
+          <button class="btn-save" id="btn-salvar" data-acao="salvarPaciente">
             Salvar
           </button>
         </div>
